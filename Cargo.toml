@@ -3,7 +3,7 @@ name = "lavunio-api"
 version = "0.1.0"
 edition = "2021"
 description = "Lavunio backend API"
-license = "MIT"
+license = "Apache-2.0"
 default-run = "lavunio-api"
 
 [dependencies]
