@@ -155,7 +155,7 @@ Authorization: Bearer <token>
 
 Скины и плащи загружаются через `PUT /v1/me/skin` и `PUT /v1/me/cape`, отдаются из storage по `/uploads/skins/...`.
 
-Для локальной разработки включи `LAVUNIO_DEV_MODE=1`: API вернёт `verificationToken` и `resetToken` в ответах, а также напишет их в лог. В production эти поля не возвращаются — токены должны уходить письмом.
+Для локальной разработки включи `LAVUNIO_DEV_MODE=1`: API вернёт `verificationToken` и `resetToken` в ответах, а также напишет их в лог. В production эти поля не возвращаются: коды уходят письмом через Resend (`RESEND_API_KEY`).
 
 Переменные:
 
