@@ -431,7 +431,7 @@ pub async fn invite(
         ));
     }
 
-    let role = body.role.trim().to_lowercase();
+    let role = body.role.trim().to_string();
     if !role_exists(&state.pool, team_id, &role).await? {
         return Err(ApiError::BadRequest("Неизвестная роль команды".to_string()));
     }
@@ -599,7 +599,7 @@ pub async fn set_member_role(
         ));
     }
 
-    let role = body.role.trim().to_lowercase();
+    let role = body.role.trim().to_string();
     if !role_exists(&state.pool, team_id, &role).await? {
         return Err(ApiError::BadRequest("Неизвестная роль команды".to_string()));
     }
@@ -1159,10 +1159,12 @@ pub async fn profile(
 }
 
 fn validate_role(body: &TeamRoleRequest) -> Result<(String, Value), ApiError> {
-    let name = body.name.trim().to_lowercase();
-    if name.is_empty() || name.chars().count() > 32 {
+    /* Имя роли — произвольный текст: регистр, эмодзи и любые символы
+    сохраняются как ввёл пользователь, ограничение только по длине. */
+    let name = body.name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 64 {
         return Err(ApiError::BadRequest(
-            "Название роли: от 1 до 32 символов".to_string(),
+            "Название роли: от 1 до 64 символов".to_string(),
         ));
     }
     let raw = body.permissions.clone().unwrap_or_else(|| json!({}));
