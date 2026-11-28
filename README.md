@@ -63,6 +63,10 @@ Production-инстанс — [api.lavunio.pro](https://api.lavunio.pro), схе
 - `POST /v1/modes/{slug}/events` — события скачивания, установки и обновления для статистики.
 - `GET /v1/me/wishlist` — список желаемого.
 - `POST /v1/me/wishlist/{slug}` — добавить в список желаемого; `DELETE` — убрать.
+- `GET /v1/me/library` — библиотека игрока с избранным, скрытием и статистикой.
+- `PUT /v1/me/library/{slug}` — добавить режим в библиотеку или обновить `favorite`/`hidden`; `DELETE` — убрать.
+- `POST /v1/me/playtime` — синхронизировать игровую сессию; `sessionId` делает повторную отправку безопасной.
+- `GET /v1/me/stats` — суммарное наигранное время и последняя игра.
 - `GET /v1/authors/{slug}` — профиль автора и его режимы.
 - `GET /v1/publisher/modes` — режимы текущего автора с релизами, файлами и статистикой.
 - `POST /v1/publisher/modes` — создать черновик режима.

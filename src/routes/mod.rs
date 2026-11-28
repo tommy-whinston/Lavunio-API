@@ -8,6 +8,7 @@ pub mod feed;
 pub mod friends;
 pub mod game_auth;
 pub mod health;
+pub mod library;
 pub mod news;
 pub mod notifications;
 pub mod players;
@@ -180,6 +181,13 @@ pub fn router() -> Router<AppState> {
             "/v1/me/wishlist/{slug}",
             post(community::add_wishlist).delete(community::remove_wishlist),
         )
+        .route("/v1/me/library", get(library::list))
+        .route(
+            "/v1/me/library/{slug}",
+            put(library::upsert).delete(library::remove),
+        )
+        .route("/v1/me/playtime", post(library::playtime))
+        .route("/v1/me/stats", get(library::stats))
         .route("/v1/me/follows", get(community::follows))
         .route("/v1/me/feed", get(community::feed))
         .route(

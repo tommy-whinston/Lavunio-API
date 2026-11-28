@@ -1285,3 +1285,100 @@ async fn players_cannot_create_modes(pool: PgPool) {
     let (status, body) = send(app, Method::GET, "/v1/publisher/modes", Some(&token), None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
+
+#[sqlx::test]
+async fn library_and_playtime_sync_work(pool: PgPool) {
+    prepare(&pool).await;
+    let (_, token) = create_user_token(&pool, "library-user", "player").await;
+    let (author_id, _) = create_user_token(&pool, "library-author", "author").await;
+
+    sqlx::query(
+        "INSERT INTO modes (id, slug, title, description, status, author_id) VALUES ($1, 'library-mode', 'Library Mode', 'Test', 'published', $2)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(author_id)
+    .execute(&pool)
+    .await
+    .expect("mode");
+
+    let (state, _dir) = test_state(pool);
+    let app = app(state);
+
+    let (status, body) = send(
+        app.clone(),
+        Method::PUT,
+        "/v1/me/library/library-mode",
+        Some(&token),
+        Some(json!({ "favorite": true, "hidden": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, list) = send(
+        app.clone(),
+        Method::GET,
+        "/v1/me/library",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list[0]["slug"], "library-mode");
+    assert_eq!(list[0]["favorite"], true);
+    assert_eq!(list[0]["hidden"], false);
+    assert_eq!(list[0]["playtimeSecs"], 0);
+
+    let session_id = Uuid::new_v4();
+    let (status, first) = send(
+        app.clone(),
+        Method::POST,
+        "/v1/me/playtime",
+        Some(&token),
+        Some(json!({
+            "sessionId": session_id,
+            "modeSlug": "library-mode",
+            "seconds": 120,
+            "startedAt": 1_790_000_000_000i64,
+            "endedAt": 1_790_000_120_000i64
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["playtimeSecs"], 120);
+    assert_eq!(first["duplicate"], false);
+
+    let (status, repeated) = send(
+        app.clone(),
+        Method::POST,
+        "/v1/me/playtime",
+        Some(&token),
+        Some(json!({
+            "sessionId": session_id,
+            "modeSlug": "library-mode",
+            "seconds": 120
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{repeated}");
+    assert_eq!(repeated["playtimeSecs"], 120);
+    assert_eq!(repeated["duplicate"], true);
+
+    let (status, stats) = send(app.clone(), Method::GET, "/v1/me/stats", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{stats}");
+    assert_eq!(stats["totalPlaytimeSecs"], 120);
+    assert_eq!(stats["modesPlayed"], 1);
+
+    let (status, body) = send(
+        app.clone(),
+        Method::DELETE,
+        "/v1/me/library/library-mode",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, list) = send(app, Method::GET, "/v1/me/library", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list, json!([]));
+}
