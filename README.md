@@ -2,16 +2,18 @@
 
 [![CI](https://github.com/tommy-whinston/Lavunio-API/actions/workflows/ci.yml/badge.svg)](https://github.com/tommy-whinston/Lavunio-API/actions/workflows/ci.yml)
 
-Локальный backend Lavunio: каталог режимов, релизы, авторы, черновики, загрузка файлов и минимальная модерация.
+Backend Lavunio: аккаунты, игровые сессии и скины, каталог режимов, публикация и модерация, команды, друзья и сообщения.
 
-Текущая версия — **MVP для локальной разработки**. Целевая production-схема: PostgreSQL + R2/S3 + CDN.
+Production-инстанс — [api.lavunio.pro](https://api.lavunio.pro), схема: PostgreSQL + R2/S3 + CDN. Локальная разработка и тесты запускаются через Docker Compose.
 
 ## Что уже есть
 
 - `GET /v1/health` — состояние API и базы.
 - `GET /v1/metrics` — метрики Prometheus: uptime, запросы, ошибки, БД, очередь модерации.
-- `POST /v1/auth/register` — регистрация по email и паролю (Argon2id).
-- `POST /v1/auth/login` — вход по email или ID аккаунта, access/refresh-токены.
+- `POST /v1/auth/register` — регистрация по email, нику и паролю (Argon2id) с кодом подтверждения.
+- `POST /v1/auth/register/verify` — подтверждение регистрации кодом из письма.
+- `POST /v1/auth/register/resend` — повторная отправка кода регистрации.
+- `POST /v1/auth/login` — вход по email или нику, access/refresh-токены.
 - `POST /v1/auth/refresh` — обновление пары токенов.
 - `POST /v1/auth/logout` — отзыв текущей сессии.
 - `POST /v1/auth/verify-email` — подтверждение почты по токену.
@@ -19,6 +21,7 @@
 - `POST /v1/auth/password/forgot` — запрос сброса пароля.
 - `POST /v1/auth/password/reset` — сброс пароля по токену.
 - `GET /v1/me` — профиль текущего аккаунта.
+- `PUT /v1/me/profile` — обновить профиль; `GET /v1/users/{username}` — публичный профиль.
 - `GET /v1/me/identities` — привязанные внешние аккаунты.
 - `POST /v1/game/session` — игровая сессия Minecraft для authlib-injector.
 - `PUT /v1/me/skin` — загрузить скин Lavunio; `DELETE /v1/me/skin` — удалить.
@@ -41,6 +44,14 @@
 - `GET /v1/me/follows` — авторы, на которых подписан игрок.
 - `POST /v1/follows/{username}` — подписаться на автора; `DELETE` — отписаться.
 - `GET /v1/me/feed` — последние релизы авторов из подписок.
+- `GET /v1/me/friends`, `GET /v1/me/friend-requests` — друзья и заявки; `POST /v1/me/friends/{username}` — добавить/удалить.
+- `GET /v1/feed` — лента профиля; `GET/POST /v1/me/posts` — посты игрока.
+- `GET/POST /v1/chat/direct/{username}` — личные сообщения; `GET/POST /v1/chat/teams/{id}` — чат команды.
+- `GET/POST /v1/me/notifications` — уведомления и отметка о прочтении.
+- `GET /v1/me/teams`, `GET/POST /v1/teams` — команды; профиль, участники, роли, приглашения, заявки, передача владения и верификация.
+- `GET/POST /v1/me/author-application` — заявка на статус автора; админские approve/reject.
+- `GET /legal/terms`, `/legal/privacy`, `/legal/rules` — юридические страницы API.
+- `GET /v1/admin/appeals` — апелляции авторов; `POST /v1/admin/appeals/{id}/resolve` — решение.
 - `GET /v1/admin/reports?status=open` — очередь жалоб.
 - `POST /v1/admin/reports/{id}/close` — закрыть жалобу.
 - `GET /v1/admin/reviews?status=pending` — очередь отзывов на модерации.
@@ -71,6 +82,15 @@
 - `POST /v1/admin/modes/{id}/unhide` — вернуть режим в каталог.
 - Seed-скрипт для переноса `night-demon` и `eclipse`.
 - CLI для создания API-токенов.
+
+## Production
+
+- API: [api.lavunio.pro](https://api.lavunio.pro)
+- Health: [api.lavunio.pro/v1/health](https://api.lavunio.pro/v1/health)
+- Metrics: [api.lavunio.pro/v1/metrics](https://api.lavunio.pro/v1/metrics)
+- Мониторинг доступности: workflow `uptime.yml` в репозитории Lavunio.
+
+Секреты production (PostgreSQL, R2/S3, Resend) задаются в окружении и не коммитятся в репозиторий.
 
 ## Требования
 
@@ -129,7 +149,7 @@ Authorization: Bearer <token>
 
 ## Аккаунты Lavunio
 
-Аккаунты используют email (или ID аккаунта) и пароль. Пароли хранятся как Argon2id-хеши, access- и refresh-токены — только в виде SHA-256-хешей в таблице `sessions`. Игровые токены Minecraft хранятся в `game_sessions`.
+Аккаунты используют email (или ник) и пароль. Пароли хранятся как Argon2id-хеши, access- и refresh-токены — только в виде SHA-256-хешей в таблице `sessions`. Игровые токены Minecraft хранятся в `game_sessions`. Ник уникален и используется для входа, поиска игроков, профиля и Minecraft.
 
 Корень API (`GET /`) содержит metadata для `authlib-injector`: имя сервера и `skinDomains`. Yggdrasil-совместимые endpoints находятся в `/authserver` и `/sessionserver`.
 
@@ -145,6 +165,10 @@ Authorization: Bearer <token>
 - `LAVUNIO_RESET_TTL_SECS` — срок сброса пароля, по умолчанию 1 час.
 - `LAVUNIO_GAME_TTL_SECS` — срок игровой сессии Minecraft, по умолчанию 30 дней.
 - `SKIN_DOMAINS` — домены, с которых Minecraft может загружать скины (через запятую).
+- `PUBLIC_BASE_URL` — публичный адрес API для ссылок в письмах и storage.
+- `RESEND_API_KEY` — ключ Resend; без него письма не отправляются.
+- `MAIL_FROM` — отправитель писем, например `Lavunio <no-reply@lavunio.pro>`.
+- `MAIL_REPLY_TO` — необязательный адрес для ответов.
 - `LAVUNIO_RATE_LIMIT_ENABLED` — включить rate limit (по умолчанию `true`).
 - `LAVUNIO_RATE_LIMIT_WINDOW_SECS` — окно rate limit, по умолчанию 900 секунд.
 - `LAVUNIO_RATE_LIMIT_LOGIN` — попыток входа на email/IP за окно, по умолчанию 10.
@@ -302,11 +326,10 @@ tests/
 
 ## Следующие шаги
 
-- Подключить отправку писем для подтверждения почты и сброса пароля.
-- Добавить внешний алертинг при падении API.
-- Проверить вход в Minecraft через authlib-injector на реальном сервере.
-- Добавить отзывы, жалобы, подписки и библиотеку.
-- Подключить аккаунты к магазину и социальным функциям.
+- Вынести rate limit в общий store (Redis) для нескольких инстансов API.
+- Добавить 2FA для владельцев и админов команд.
+- Настроить lifecycle и резервное копирование S3/R2.
+- Расширить модерацию: автоматические проверки контента и жалоб.
 
 ## Планы
 
