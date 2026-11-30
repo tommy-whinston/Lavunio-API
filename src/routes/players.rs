@@ -53,6 +53,7 @@ async fn build_profile(pool: &sqlx::PgPool, row: ProfileRow) -> Result<PlayerPro
     let modes = sqlx::query_as::<_, PlayerModeItem>(
         r#"
         SELECT m.id, m.slug, m.title, m.short_description, m.cover_url, m.status,
+               m.mc_version, m.loader,
                (SELECT COUNT(*) FROM mode_events e
                 WHERE e.mode_id = m.id AND e.event = 'install') AS installs
         FROM modes m
@@ -60,6 +61,23 @@ async fn build_profile(pool: &sqlx::PgPool, row: ProfileRow) -> Result<PlayerPro
         WHERE m.status = 'published'
           AND (m.author_id = $1 OR ma.user_id = $1)
         ORDER BY m.updated_at DESC
+        LIMIT 50
+        "#,
+    )
+    .bind(row.id)
+    .fetch_all(pool)
+    .await?;
+
+    let library = sqlx::query_as::<_, PlayerModeItem>(
+        r#"
+        SELECT m.id, m.slug, m.title, m.short_description, m.cover_url, m.status,
+               m.mc_version, m.loader,
+               (SELECT COUNT(*) FROM mode_events e
+                WHERE e.mode_id = m.id AND e.event = 'install') AS installs
+        FROM library l
+        JOIN modes m ON m.id = l.mode_id
+        WHERE l.user_id = $1 AND l.hidden = false AND m.status = 'published'
+        ORDER BY l.added_at DESC
         LIMIT 50
         "#,
     )
@@ -98,6 +116,7 @@ async fn build_profile(pool: &sqlx::PgPool, row: ProfileRow) -> Result<PlayerPro
         last_seen_at: row.last_seen_at,
         teams,
         modes,
+        library,
         stats: PlayerStats {
             modes: stats.0,
             downloads: stats.1,

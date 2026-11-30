@@ -554,6 +554,8 @@ pub struct PlayerModeItem {
     pub short_description: String,
     pub cover_url: Option<String>,
     pub status: String,
+    pub mc_version: String,
+    pub loader: String,
     pub installs: i64,
 }
 
@@ -582,6 +584,7 @@ pub struct PlayerProfile {
     pub last_seen_at: Option<DateTime<Utc>>,
     pub teams: Vec<PlayerTeamItem>,
     pub modes: Vec<PlayerModeItem>,
+    pub library: Vec<PlayerModeItem>,
     pub stats: PlayerStats,
 }
 
