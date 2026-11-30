@@ -246,6 +246,22 @@ LOG_FORMAT=json
 ## Файлы и S3
 По умолчанию файлы сохраняются локально в `data/uploads/` и отдаются по `/uploads/{assetId}`.
 
+Структура S3:
+
+```text
+modes/<slug>/cover-<hash>.<ext>
+modes/<slug>/releases/<version>/
+  build.zip
+  build.zip.001
+  cover-<asset-id>.<ext>
+  screenshots/<asset-id>.<ext>
+teams/<slug>/avatar-<uuid>.<ext>
+teams/<slug>/banner-<uuid>.<ext>
+skins/<sha256>.png
+```
+
+Старые ключи с UUID-папками остаются доступными на время миграции; скрипт переноса — `scripts/reorg-storage.py`.
+
 Для S3/R2:
 
 ```env

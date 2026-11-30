@@ -596,6 +596,10 @@ async fn publisher_flow_uploads_submits_and_publishes(pool: PgPool) {
         jar.len()
     );
     assert!(asset["url"].as_str().unwrap().contains("/uploads/"));
+    assert_eq!(
+        asset["storageKey"],
+        "modes/api-test/releases/0.1.0/build.zip"
+    );
 
     let (status, shot_upload) = send(
         app.clone(),
@@ -741,7 +745,7 @@ async fn publisher_flow_uploads_submits_and_publishes(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{cover}");
     let cover_url = cover["coverUrl"].as_str().expect("cover url").to_string();
-    assert!(cover_url.contains("/uploads/covers/"));
+    assert!(cover_url.contains("/uploads/modes/api-test/cover-"));
 
     let (status, mine) = send(
         app.clone(),

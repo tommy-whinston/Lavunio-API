@@ -26,6 +26,8 @@ const MAX_MODE_SCREENSHOTS: i64 = 10;
 struct ReleaseOwnerRow {
     author_id: Uuid,
     mode_id: Uuid,
+    mode_slug: String,
+    version: String,
     status: String,
 }
 
@@ -109,7 +111,7 @@ async fn mode_stats(pool: &PgPool, mode_id: Uuid) -> Result<PublisherStats, ApiE
 async fn release_owner(pool: &PgPool, release_id: Uuid) -> Result<ReleaseOwnerRow, ApiError> {
     sqlx::query_as::<_, ReleaseOwnerRow>(
         r#"
-        SELECT m.author_id, m.id AS mode_id, r.status
+        SELECT m.author_id, m.id AS mode_id, m.slug AS mode_slug, r.version, r.status
         FROM releases r
         JOIN modes m ON m.id = r.mode_id
         WHERE r.id = $1
@@ -469,8 +471,13 @@ pub async fn upload_url(
 
     let asset_id = Uuid::new_v4();
     let storage_kind = state.storage.kind();
-    let storage_key =
-        Storage::asset_key(release.mode_id, release_id, asset_id, body.file_name.trim());
+    let storage_key = Storage::asset_key(
+        &release.mode_slug,
+        &release.version,
+        asset_id,
+        kind,
+        body.file_name.trim(),
+    );
 
     let upload_url = if storage_kind == StorageKind::S3 {
         state
@@ -922,6 +929,10 @@ pub async fn upload_cover(
 ) -> Result<Json<CoverResponse>, ApiError> {
     let user = auth::require_user(&state.pool, &headers).await?;
     ensure_mode_owner(&state.pool, &user, mode_id).await?;
+    let mode_slug = sqlx::query_scalar::<_, String>("SELECT slug FROM modes WHERE id = $1")
+        .bind(mode_id)
+        .fetch_one(&state.pool)
+        .await?;
     if bytes.len() > MAX_IMAGE_BYTES as usize {
         return Err(ApiError::BadRequest(
             "Обложка должна быть не больше 2 МБ".to_string(),
@@ -968,7 +979,7 @@ pub async fn upload_cover(
     } else {
         "image/jpeg"
     };
-    let key = format!("covers/{mode_id}-{hash}.{extension}");
+    let key = Storage::mode_cover_key(&mode_slug, &hash, extension);
     state
         .storage
         .put_bytes(&key, &data, Some(content_type))

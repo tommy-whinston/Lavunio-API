@@ -239,11 +239,77 @@ impl Storage {
         }
     }
 
-    pub fn asset_key(mode_id: Uuid, release_id: Uuid, asset_id: Uuid, file_name: &str) -> String {
+    pub fn asset_key(
+        mode_slug: &str,
+        version: &str,
+        asset_id: Uuid,
+        kind: &str,
+        file_name: &str,
+    ) -> String {
+        let base = format!(
+            "modes/{}/releases/{}",
+            safe_segment(mode_slug),
+            safe_segment(version)
+        );
+        let extension = safe_extension(file_name);
+        match kind {
+            "archive" => format!("{base}/{}", safe_file_name(file_name)),
+            "cover" => format!("{base}/cover-{asset_id}.{extension}"),
+            "screenshot" => format!("{base}/screenshots/{asset_id}.{extension}"),
+            "manifest" => format!("{base}/manifest-{asset_id}.{extension}"),
+            _ => format!("{base}/other/{asset_id}-{}", safe_file_name(file_name)),
+        }
+    }
+
+    pub fn mode_cover_key(mode_slug: &str, hash: &str, extension: &str) -> String {
+        format!("modes/{}/cover-{hash}.{extension}", safe_segment(mode_slug))
+    }
+
+    pub fn team_image_key(team_slug: &str, kind: &str, extension: &str) -> String {
         format!(
-            "modes/{mode_id}/releases/{release_id}/{asset_id}-{}",
-            safe_file_name(file_name)
+            "teams/{}/{kind}-{}.{extension}",
+            safe_segment(team_slug),
+            Uuid::new_v4()
         )
+    }
+}
+
+fn safe_segment(value: &str) -> String {
+    let cleaned: String = value
+        .trim()
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim_matches('.').to_string();
+    if cleaned.is_empty() {
+        "unknown".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn safe_extension(value: &str) -> String {
+    let extension = value
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let cleaned: String = extension
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .take(8)
+        .collect();
+    if cleaned.is_empty() {
+        "bin".to_string()
+    } else {
+        cleaned
     }
 }
 
@@ -264,5 +330,46 @@ fn safe_file_name(value: &str) -> String {
         "file".to_string()
     } else {
         cleaned.chars().take(120).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storage_keys_are_human_readable() {
+        let asset = Uuid::nil();
+        assert_eq!(
+            Storage::asset_key("night-demon", "1.0.0", asset, "archive", "build.zip"),
+            "modes/night-demon/releases/1.0.0/build.zip"
+        );
+        assert_eq!(
+            Storage::asset_key("night-demon", "1.0.0", asset, "cover", "cover.png"),
+            "modes/night-demon/releases/1.0.0/cover-00000000-0000-0000-0000-000000000000.png"
+        );
+        assert_eq!(
+            Storage::asset_key("night-demon", "1.0.0", asset, "screenshot", "shot.webp"),
+            "modes/night-demon/releases/1.0.0/screenshots/00000000-0000-0000-0000-000000000000.webp"
+        );
+        assert_eq!(
+            Storage::mode_cover_key("night-demon", "abc", "png"),
+            "modes/night-demon/cover-abc.png"
+        );
+        assert!(Storage::team_image_key("team-tm", "avatar", "png")
+            .starts_with("teams/team-tm/avatar-"));
+    }
+
+    #[test]
+    fn storage_segments_cannot_escape_the_bucket_prefix() {
+        let key = Storage::asset_key(
+            "../../evil",
+            "../../version",
+            Uuid::nil(),
+            "archive",
+            "../../x.zip",
+        );
+        assert!(key.starts_with("modes/"));
+        assert!(!key.split('/').any(|segment| segment == ".."));
     }
 }

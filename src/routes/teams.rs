@@ -1364,6 +1364,10 @@ pub async fn upload_image(
     bytes: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     require_manage_team(&state, &headers, team_id).await?;
+    let team_slug = sqlx::query_scalar::<_, String>("SELECT slug FROM teams WHERE id = $1")
+        .bind(team_id)
+        .fetch_one(&state.pool)
+        .await?;
     let kind = query.kind.as_deref().unwrap_or("avatar").trim();
     if !matches!(kind, "avatar" | "banner") {
         return Err(ApiError::BadRequest("kind: avatar или banner".to_string()));
@@ -1384,7 +1388,7 @@ pub async fn upload_image(
             "Поддерживаются PNG, JPEG и WebP".to_string(),
         ));
     };
-    let key = format!("teams/{team_id}/{kind}-{}.{ext}", Uuid::new_v4());
+    let key = crate::storage::Storage::team_image_key(&team_slug, kind, ext);
     state
         .storage
         .put_bytes(&key, &bytes, Some(content_type))
