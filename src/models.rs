@@ -541,8 +541,14 @@ pub struct PlayerTeamItem {
     pub id: Uuid,
     pub slug: String,
     pub title: String,
+    pub description: String,
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
     pub role: String,
     pub verified: bool,
+    pub members_count: i64,
+    pub modes_count: i64,
+    pub followers: i64,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]

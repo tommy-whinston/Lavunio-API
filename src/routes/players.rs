@@ -39,7 +39,12 @@ struct ProfileRow {
 async fn build_profile(pool: &sqlx::PgPool, row: ProfileRow) -> Result<PlayerProfile, ApiError> {
     let teams = sqlx::query_as::<_, PlayerTeamItem>(
         r#"
-        SELECT t.id, t.slug, t.title, tm.role, t.verified
+        SELECT t.id, t.slug, t.title, t.description, t.avatar_url, t.banner_url,
+               tm.role, t.verified,
+               (SELECT COUNT(*) FROM team_members m2 WHERE m2.team_id = t.id) AS members_count,
+               (SELECT COUNT(*) FROM modes m
+                WHERE m.team_id = t.id AND m.status = 'published') AS modes_count,
+               (SELECT COUNT(*) FROM team_followers f WHERE f.team_id = t.id) AS followers
         FROM team_members tm
         JOIN teams t ON t.id = tm.team_id
         WHERE tm.user_id = $1 AND t.status = 'active'
