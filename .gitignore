@@ -7,3 +7,4 @@
 .env.*.bak
 *.bak
 target-msvc/
+__pycache__/
