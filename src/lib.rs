@@ -8,6 +8,7 @@ pub mod mail;
 pub mod metrics;
 pub mod models;
 pub mod rate_limit;
+pub mod retention;
 pub mod routes;
 pub mod storage;
 

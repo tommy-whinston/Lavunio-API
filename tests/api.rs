@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use lavunio_api::auth;
 use lavunio_api::config::Config;
+use lavunio_api::retention;
 use lavunio_api::storage::Storage;
 use lavunio_api::{app, AppState};
 
@@ -1385,4 +1386,74 @@ async fn library_and_playtime_sync_work(pool: PgPool) {
     let (status, list) = send(app, Method::GET, "/v1/me/library", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "{list}");
     assert_eq!(list, json!([]));
+}
+
+#[sqlx::test]
+async fn retention_keeps_five_newest_releases(pool: PgPool) {
+    prepare(&pool).await;
+    let (admin_id, _) = create_user_token(&pool, "retention-admin", "admin").await;
+    let mode_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO modes (id, slug, title, description, status, author_id) VALUES ($1, 'retention-mode', 'Retention Mode', 'Test', 'published', $2)",
+    )
+    .bind(mode_id)
+    .bind(admin_id)
+    .execute(&pool)
+    .await
+    .expect("mode");
+
+    let mut release_ids = Vec::new();
+    for index in 0..6 {
+        let release_id = Uuid::new_v4();
+        release_ids.push(release_id);
+        sqlx::query(
+            "INSERT INTO releases (id, mode_id, version, status, published_at) VALUES ($1, $2, $3, 'published', now() - ($4 || ' days')::interval)",
+        )
+        .bind(release_id)
+        .bind(mode_id)
+        .bind(format!("1.0.{index}"))
+        .bind((6 - index) as i64)
+        .execute(&pool)
+        .await
+        .expect("release");
+        sqlx::query(
+            "INSERT INTO release_assets (id, release_id, kind, url, size, storage_key) VALUES ($1, $2, 'archive', $3, 1, $4)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(release_id)
+        .bind(format!("http://test/uploads/retention/{index}/build.zip"))
+        .bind(format!("retention/{index}/build.zip"))
+        .execute(&pool)
+        .await
+        .expect("asset");
+    }
+
+    let (state, _dir) = test_state(pool);
+    let purged = retention::purge_old_releases(&state, mode_id)
+        .await
+        .expect("retention");
+    assert_eq!(purged, 1);
+
+    let old_assets: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM release_assets WHERE release_id = $1")
+            .bind(release_ids[0])
+            .fetch_one(&state.pool)
+            .await
+            .expect("old assets");
+    assert_eq!(old_assets, 0);
+    let old_marker: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar("SELECT assets_purged_at FROM releases WHERE id = $1")
+            .bind(release_ids[0])
+            .fetch_one(&state.pool)
+            .await
+            .expect("marker");
+    assert!(old_marker.is_some());
+
+    let kept_assets: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM release_assets WHERE release_id = ANY($1)")
+            .bind(&release_ids[1..])
+            .fetch_one(&state.pool)
+            .await
+            .expect("kept assets");
+    assert_eq!(kept_assets, 5);
 }

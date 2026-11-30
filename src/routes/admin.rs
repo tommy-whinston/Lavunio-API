@@ -12,6 +12,7 @@ use crate::models::{
     ModerationHistoryItem, ModerationItem, RejectRequest, ReleaseAppealItem, ReportItem,
     ResolveAppealRequest, SimpleStatus,
 };
+use crate::retention;
 use crate::routes::notifications;
 use crate::AppState;
 
@@ -513,6 +514,10 @@ pub async fn approve(
         .await;
     }
 
+    if let Err(error) = retention::purge_old_releases(&state, release.mode_id).await {
+        tracing::warn!("retention failed for mode {}: {error}", release.mode_id);
+    }
+
     Ok(Json(SimpleStatus {
         ok: true,
         status: "published".to_string(),
@@ -743,6 +748,12 @@ pub async fn resolve_appeal(
     }
 
     tx.commit().await?;
+
+    if action == "accept" {
+        if let Err(error) = retention::purge_old_releases(&state, appeal.mode_id).await {
+            tracing::warn!("retention failed for mode {}: {error}", appeal.mode_id);
+        }
+    }
 
     let status = if action == "accept" {
         "published"

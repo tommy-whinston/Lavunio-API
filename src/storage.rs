@@ -145,6 +145,41 @@ impl Storage {
         }
     }
 
+    pub fn key_from_url(&self, url: &str) -> Option<String> {
+        let base = match self {
+            Self::Local(storage) => {
+                format!("{}/uploads/", storage.public_base_url.trim_end_matches('/'))
+            }
+            Self::S3(storage) => {
+                format!("{}/", storage.public_base_url.trim_end_matches('/'))
+            }
+        };
+        url.strip_prefix(&base)
+            .map(|value| value.trim_start_matches('/').to_string())
+    }
+
+    pub async fn delete_object(&self, key: &str) -> Result<(), String> {
+        match self {
+            Self::Local(storage) => {
+                let path = storage.dir.join(key);
+                match std::fs::remove_file(&path) {
+                    Ok(()) => Ok(()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(error) => Err(format!("Не удалось удалить {}: {error}", path.display())),
+                }
+            }
+            Self::S3(storage) => storage
+                .client
+                .delete_object()
+                .bucket(&storage.bucket)
+                .key(key)
+                .send()
+                .await
+                .map(|_| ())
+                .map_err(|error| format!("Не удалось удалить файл из S3: {error}")),
+        }
+    }
+
     pub async fn presign_put(&self, key: &str, expires_secs: u64) -> Result<String, String> {
         let Self::S3(storage) = self else {
             return Err("local storage uses the API upload endpoint".to_string());

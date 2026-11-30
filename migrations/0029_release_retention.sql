@@ -1,0 +1,2 @@
+ALTER TABLE releases
+    ADD COLUMN IF NOT EXISTS assets_purged_at TIMESTAMPTZ;
