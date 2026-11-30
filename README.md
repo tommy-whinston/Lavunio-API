@@ -260,7 +260,7 @@ teams/<slug>/banner-<uuid>.<ext>
 skins/<sha256>.png
 ```
 
-Старые ключи с UUID-папками остаются доступными на время миграции; скрипт переноса — `scripts/reorg-storage.py`.
+Старые ключи с UUID-папками перенесены и удалены; скрипт миграции — `scripts/reorg-storage.py`.
 
 Для S3/R2:
 
