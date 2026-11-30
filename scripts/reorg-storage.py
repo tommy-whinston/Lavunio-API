@@ -221,11 +221,18 @@ def migrate_assets(apply: bool) -> None:
         parts = json.loads(parts_text) if parts_text else []
         if kind == "archive" and parts:
             old_dir = posixpath.dirname(old_key)
+            old_filename = posixpath.basename(old_key)
+            prefix = ""
+            for part in parts:
+                path = safe_file_name(str(part.get("path", "")))
+                if old_filename.endswith(path):
+                    prefix = old_filename[: -len(path)]
+                    break
             new_parts = []
             new_storage_key = None
             for part in parts:
                 path = safe_file_name(str(part.get("path", "")))
-                old_part_key = f"{old_dir}/{path}"
+                old_part_key = f"{old_dir}/{prefix}{path}"
                 new_part_key = f"{base}/{path}"
                 if not copy_object(old_part_key, new_part_key, apply):
                     new_parts = []
