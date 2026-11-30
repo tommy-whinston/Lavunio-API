@@ -13,6 +13,7 @@ use lavunio_api::storage::{Storage, StorageKind};
 struct AssetRow {
     id: Uuid,
     mode_slug: String,
+    team_slug: Option<String>,
     version: String,
     kind: String,
     url: String,
@@ -25,6 +26,7 @@ struct AssetRow {
 struct CoverRow {
     id: Uuid,
     slug: String,
+    team_slug: Option<String>,
     cover_url: String,
 }
 
@@ -41,10 +43,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let assets = sqlx::query_as::<_, AssetRow>(
         r#"
-        SELECT a.id, m.slug AS mode_slug, r.version, a.kind, a.url, a.size, a.sha256, a.parts
+        SELECT a.id, m.slug AS mode_slug, t.slug AS team_slug, r.version,
+               a.kind, a.url, a.size, a.sha256, a.parts
         FROM release_assets a
         JOIN releases r ON r.id = a.release_id
         JOIN modes m ON m.id = r.mode_id
+        LEFT JOIN teams t ON t.id = m.team_id
         WHERE a.url LIKE 'https://raw.githubusercontent.com/%'
         ORDER BY m.slug, a.kind
         "#,
@@ -59,8 +63,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let covers = sqlx::query_as::<_, CoverRow>(
         r#"
-        SELECT id, slug, cover_url
-        FROM modes
+        SELECT id, slug, t.slug AS team_slug, cover_url
+        FROM modes m
+        LEFT JOIN teams t ON t.id = m.team_id
         WHERE cover_url LIKE 'https://raw.githubusercontent.com/%'
         ORDER BY slug
         "#,
@@ -92,7 +97,7 @@ async fn migrate_cover(
         .map(|value| value.to_ascii_lowercase())
         .filter(|value| matches!(value.as_str(), "png" | "jpg" | "jpeg" | "webp"))
         .unwrap_or_else(|| "png".to_string());
-    let key = Storage::mode_cover_key(&cover.slug, &hash, &extension);
+    let key = Storage::mode_cover_key(cover.team_slug.as_deref(), &cover.slug, &hash, &extension);
     storage
         .put_bytes(&key, &bytes, Some(content_type(&extension)))
         .await?;
@@ -119,6 +124,7 @@ async fn migrate_asset(
     let main_sha = sha256_hex(&main_bytes);
     let mut parts_json = asset.parts.clone();
     let mut main_url = storage.public_url(&Storage::asset_key(
+        asset.team_slug.as_deref(),
         &asset.mode_slug,
         &asset.version,
         asset.id,
@@ -144,8 +150,14 @@ async fn migrate_asset(
             } else {
                 download(client, &format!("{base}/{path}")).await?
             };
-            let key =
-                Storage::asset_key(&asset.mode_slug, &asset.version, asset.id, "archive", path);
+            let key = Storage::asset_key(
+                asset.team_slug.as_deref(),
+                &asset.mode_slug,
+                &asset.version,
+                asset.id,
+                "archive",
+                path,
+            );
             storage
                 .put_bytes(&key, &bytes, Some(content_type(path)))
                 .await?;
@@ -164,6 +176,7 @@ async fn migrate_asset(
         parts_json = Value::Array(migrated_parts);
     } else {
         let key = Storage::asset_key(
+            asset.team_slug.as_deref(),
             &asset.mode_slug,
             &asset.version,
             asset.id,
@@ -190,6 +203,7 @@ async fn migrate_asset(
     .bind(&main_sha)
     .bind(&file_name)
     .bind(Storage::asset_key(
+        asset.team_slug.as_deref(),
         &asset.mode_slug,
         &asset.version,
         asset.id,

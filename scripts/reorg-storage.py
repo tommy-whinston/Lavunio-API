@@ -125,23 +125,34 @@ def copy_object(old_key: str, new_key: str, apply: bool) -> bool:
         return False
 
 
+def mode_prefix(team_slug: str | None, slug: str) -> str:
+    mode = safe_segment(slug)
+    if team_slug and team_slug.strip():
+        return f"teams/{safe_segment(team_slug)}/modes/{mode}"
+    return f"modes/{mode}"
+
+
 def migrate_modes(apply: bool) -> None:
     print("\nMode covers")
-    for mode_id, slug, cover_url in rows(
-        "SELECT id, slug, cover_url FROM modes WHERE cover_url IS NOT NULL ORDER BY slug;"
+    for mode_id, slug, team_slug, cover_url in rows(
+        "SELECT m.id, m.slug, t.slug, m.cover_url FROM modes m "
+        "LEFT JOIN teams t ON t.id = m.team_id "
+        "WHERE m.cover_url IS NOT NULL ORDER BY m.slug;"
     ):
         if not cover_url:
             continue
         old_key = key_from_url(cover_url)
-        if old_key.startswith(f"modes/{safe_segment(slug)}/"):
-            continue
         filename = posixpath.basename(old_key)
         if "." not in filename:
             print(f"  SKIP unknown cover name: {old_key}")
             continue
         stem, extension = filename.rsplit(".", 1)
         digest = stem.rsplit("-", 1)[-1]
-        new_key = f"modes/{safe_segment(slug)}/cover-{digest}.{safe_extension(extension)}"
+        new_key = (
+            f"{mode_prefix(team_slug, slug)}/cover-{digest}.{safe_extension(extension)}"
+        )
+        if old_key == new_key:
+            continue
         if not copy_object(old_key, new_key, apply):
             continue
         if apply:
@@ -181,13 +192,14 @@ def migrate_teams(apply: bool) -> None:
 
 
 def asset_key(
+    team_slug: str | None,
     slug: str,
     version: str,
     asset_id: str,
     kind: str,
     file_name: str,
 ) -> str:
-    base = f"modes/{safe_segment(slug)}/releases/{safe_segment(version)}"
+    base = f"{mode_prefix(team_slug, slug)}/releases/{safe_segment(version)}"
     extension = safe_extension(file_name)
     if kind == "archive":
         return f"{base}/{safe_file_name(file_name)}"
@@ -203,18 +215,19 @@ def asset_key(
 def migrate_assets(apply: bool) -> None:
     print("\nRelease assets")
     assets = rows(
-        "SELECT a.id, m.slug, r.version, a.kind, a.file_name, a.storage_key, "
+        "SELECT a.id, m.slug, t.slug, r.version, a.kind, a.file_name, a.storage_key, "
         "a.parts::text FROM release_assets a "
         "JOIN releases r ON r.id = a.release_id "
         "JOIN modes m ON m.id = r.mode_id "
+        "LEFT JOIN teams t ON t.id = m.team_id "
         "ORDER BY m.slug, r.version, a.kind;"
     )
-    for asset_id, slug, version, kind, file_name, storage_key, parts_text in assets:
+    for asset_id, slug, team_slug, version, kind, file_name, storage_key, parts_text in assets:
         old_key = storage_key or ""
         if not old_key:
             print(f"  SKIP {slug} {version} {kind}: no storage_key")
             continue
-        base = f"modes/{safe_segment(slug)}/releases/{safe_segment(version)}"
+        base = f"{mode_prefix(team_slug, slug)}/releases/{safe_segment(version)}"
         if old_key.startswith(base + "/"):
             continue
 
@@ -258,7 +271,7 @@ def migrate_assets(apply: bool) -> None:
                 )
             continue
 
-        new_key = asset_key(slug, version, asset_id, kind, file_name or "")
+        new_key = asset_key(team_slug, slug, version, asset_id, kind, file_name or "")
         if not copy_object(old_key, new_key, apply):
             continue
         if apply:

@@ -239,7 +239,16 @@ impl Storage {
         }
     }
 
+    pub fn mode_prefix(team_slug: Option<&str>, mode_slug: &str) -> String {
+        let mode = safe_segment(mode_slug);
+        match team_slug.map(str::trim).filter(|value| !value.is_empty()) {
+            Some(team) => format!("teams/{}/modes/{mode}", safe_segment(team)),
+            None => format!("modes/{mode}"),
+        }
+    }
+
     pub fn asset_key(
+        team_slug: Option<&str>,
         mode_slug: &str,
         version: &str,
         asset_id: Uuid,
@@ -247,8 +256,8 @@ impl Storage {
         file_name: &str,
     ) -> String {
         let base = format!(
-            "modes/{}/releases/{}",
-            safe_segment(mode_slug),
+            "{}/releases/{}",
+            Self::mode_prefix(team_slug, mode_slug),
             safe_segment(version)
         );
         let extension = safe_extension(file_name);
@@ -261,8 +270,16 @@ impl Storage {
         }
     }
 
-    pub fn mode_cover_key(mode_slug: &str, hash: &str, extension: &str) -> String {
-        format!("modes/{}/cover-{hash}.{extension}", safe_segment(mode_slug))
+    pub fn mode_cover_key(
+        team_slug: Option<&str>,
+        mode_slug: &str,
+        hash: &str,
+        extension: &str,
+    ) -> String {
+        format!(
+            "{}/cover-{hash}.{extension}",
+            Self::mode_prefix(team_slug, mode_slug)
+        )
     }
 
     pub fn team_image_key(team_slug: &str, kind: &str, extension: &str) -> String {
@@ -341,20 +358,34 @@ mod tests {
     fn storage_keys_are_human_readable() {
         let asset = Uuid::nil();
         assert_eq!(
-            Storage::asset_key("night-demon", "1.0.0", asset, "archive", "build.zip"),
-            "modes/night-demon/releases/1.0.0/build.zip"
+            Storage::asset_key(
+                Some("tmteam"),
+                "night-demon",
+                "1.0.0",
+                asset,
+                "archive",
+                "build.zip"
+            ),
+            "teams/tmteam/modes/night-demon/releases/1.0.0/build.zip"
         );
         assert_eq!(
-            Storage::asset_key("night-demon", "1.0.0", asset, "cover", "cover.png"),
-            "modes/night-demon/releases/1.0.0/cover-00000000-0000-0000-0000-000000000000.png"
+            Storage::asset_key(None, "solo-mode", "1.0.0", asset, "cover", "cover.png"),
+            "modes/solo-mode/releases/1.0.0/cover-00000000-0000-0000-0000-000000000000.png"
         );
         assert_eq!(
-            Storage::asset_key("night-demon", "1.0.0", asset, "screenshot", "shot.webp"),
-            "modes/night-demon/releases/1.0.0/screenshots/00000000-0000-0000-0000-000000000000.webp"
+            Storage::asset_key(
+                Some("tmteam"),
+                "night-demon",
+                "1.0.0",
+                asset,
+                "screenshot",
+                "shot.webp"
+            ),
+            "teams/tmteam/modes/night-demon/releases/1.0.0/screenshots/00000000-0000-0000-0000-000000000000.webp"
         );
         assert_eq!(
-            Storage::mode_cover_key("night-demon", "abc", "png"),
-            "modes/night-demon/cover-abc.png"
+            Storage::mode_cover_key(Some("tmteam"), "night-demon", "abc", "png"),
+            "teams/tmteam/modes/night-demon/cover-abc.png"
         );
         assert!(Storage::team_image_key("team-tm", "avatar", "png")
             .starts_with("teams/team-tm/avatar-"));
@@ -363,13 +394,14 @@ mod tests {
     #[test]
     fn storage_segments_cannot_escape_the_bucket_prefix() {
         let key = Storage::asset_key(
+            Some("../../team"),
             "../../evil",
             "../../version",
             Uuid::nil(),
             "archive",
             "../../x.zip",
         );
-        assert!(key.starts_with("modes/"));
+        assert!(key.starts_with("teams/"));
         assert!(!key.split('/').any(|segment| segment == ".."));
     }
 }

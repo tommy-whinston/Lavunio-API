@@ -249,12 +249,13 @@ LOG_FORMAT=json
 Структура S3:
 
 ```text
-modes/<slug>/cover-<hash>.<ext>
-modes/<slug>/releases/<version>/
+teams/<team>/modes/<mode>/cover-<hash>.<ext>
+teams/<team>/modes/<mode>/releases/<version>/
   build.zip
   build.zip.001
   cover-<asset-id>.<ext>
   screenshots/<asset-id>.<ext>
+modes/<mode>/...                  # режим без команды
 teams/<slug>/avatar-<uuid>.<ext>
 teams/<slug>/banner-<uuid>.<ext>
 skins/<sha256>.png
